@@ -12,16 +12,18 @@ from dedup import group,addr_key
 INDEX=os.path.join(ROOT,'index.html')
 flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8'))
 PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
+BIG3=('ZonaProp','ArgenProp','MercadoLibre')
+def porder(f): return (PORTALS.index(f) if f in PORTALS else 99, f)
 ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm']
 
 def quality(r):
-    return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp') else 0)
+    return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp','Mudafy') else 0)
 
 def merge(members):
     ms=sorted(members,key=quality,reverse=True)
     out=dict(ms[0])
     out['l']={}
-    for r in sorted(ms,key=lambda r:PORTALS.index(r['f'])):
+    for r in sorted(ms,key=lambda r:porder(r['f'])):
         out['l'].setdefault(r['f'],[]).append(r['u'])
     sv=[r['u'] for r in ms if r.get('sv')]
     out['sv']=sv or None
@@ -48,10 +50,11 @@ tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=tot-casas
 bc=collections.Counter(r['b'] for r in rows)
 avg=round(sum(r['p'] for r in rows)/tot)
 multi=sum(len(r['l'])>1 for r in rows)
+solo=sum(1 for r in rows if not any(p in r['l'] for p in BIG3))
 repost=sum(1 for r in rows if any(len(v)>1 for v in r['l'].values()))
 pc=collections.Counter(r['f'] for r in flat)
 def card(n,l): return f'      <div class="stat-card"><div class="stat-num">{n}</div><div class="stat-label">{l}</div></div>\n'
-res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')
+res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')+card(es(solo),'Solo en inmobiliarias')
 src=re.sub(r'(<section id="resumen">\s*<div class="eyebrow">Resumen</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+res+mm.group(2),src,count=1,flags=re.S)
 por=''.join(card(es(n),f) for f,n in pc.most_common())
 src=re.sub(r'(<section id="por-portal">\s*<div class="eyebrow">Por portal</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+por+mm.group(2),src,count=1,flags=re.S)
