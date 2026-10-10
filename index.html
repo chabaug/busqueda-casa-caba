@@ -666,6 +666,7 @@ footer {
         <thead>
           <tr>
             <th title="Marcar como visto">Visto</th>
+            <th title="Guardar aviso">★</th>
             <th data-key="s">Puntaje <span class="arrow"></span></th>
             <th data-key="p">Precio USD <span class="arrow"></span></th>
             <th data-key="t">Tipo <span class="arrow"></span></th>
@@ -678,7 +679,6 @@ footer {
             <th class="portal-th">MercadoLibre</th>
             <th class="portal-th">Remax</th>
             <th class="portal-th" title="Catálogos propios de inmobiliarias: Century 21, Migliorisi, Mudafy…">Inmobiliarias</th>
-            <th title="Guardar aviso">★</th>
           </tr>
         </thead>
         <tbody id="tbody"></tbody>
@@ -902,6 +902,7 @@ function render() {
       return `
       <tr class="${isSeen ? 'row-seen' : ''}${isExclusive(r) ? ' row-excl' : ''}">
         <td class="seen-cell"><input type="checkbox" class="seen-check" data-u="${uAttr}" ${isSeen ? 'checked' : ''}></td>
+        <td class="save-cell"><button class="save-btn ${isSaved ? 'active' : ''}" data-u="${uAttr}" title="Guardar aviso">${isSaved ? '★' : '☆'}</button></td>
         <td class="score-cell">${scoreBadge(r)}</td>
         <td class="precio-cell">USD ${fmtPrice(r.p)}</td>
         <td><span class="tipo-pill ${r.t === 'Casa' ? 'casa' : 'ph'}" ${r.rc ? 'title="El portal lo publicó como Casa, pero el título describe un PH/departamento"' : ''}>${r.t}${r.rc ? ' ✎' : ''}</span></td>
@@ -911,7 +912,6 @@ function render() {
         <td class="addr-cell" title="${escapeHtml(r.d)}">${isExclusive(r) ? '<span class="excl-badge" title="No está publicada en ZonaProp, ArgenProp ni MercadoLibre">solo inmobiliaria</span> ' : ''}${escapeHtml(r.d) || '—'}</td>
         ${PORTALS.map(p => r.l[p] ? `<td class="link-cell">${linkCell(r.l[p], r.sv)}</td>` : '<td class="link-cell none">—</td>').join('')}
         <td class="link-cell">${otherKeys(r).length ? otherCell(r) : '<span class="none">—</span>'}</td>
-        <td class="save-cell"><button class="save-btn ${isSaved ? 'active' : ''}" data-u="${uAttr}" title="Guardar aviso">${isSaved ? '★' : '☆'}</button></td>
       </tr>
     `;
     }).join('');
