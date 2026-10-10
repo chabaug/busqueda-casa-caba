@@ -12,7 +12,7 @@ from dedup import group,addr_key
 INDEX=os.path.join(ROOT,'index.html')
 flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8'))
 PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
-ORDER=['p','t','b','a','m','d','f','u','l','st','sdist','sname','rc','br','dm']
+ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm']
 
 def quality(r):
     return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp') else 0)
@@ -20,7 +20,11 @@ def quality(r):
 def merge(members):
     ms=sorted(members,key=quality,reverse=True)
     out=dict(ms[0])
-    out['l']={r['f']:r['u'] for r in sorted(ms,key=lambda r:PORTALS.index(r['f']))}
+    out['l']={}
+    for r in sorted(ms,key=lambda r:PORTALS.index(r['f'])):
+        out['l'].setdefault(r['f'],[]).append(r['u'])
+    sv=[r['u'] for r in ms if r.get('sv')]
+    out['sv']=sv or None
     for r in ms[1:]:
         if not out['m'] and r['m']: out['m']=r['m']
         if out['st'] is None and r['st'] is not None:
@@ -37,13 +41,14 @@ rows.sort(key=lambda r:(r['p'],r['b']))
 
 src=open(INDEX,encoding='utf-8').read()
 m=re.search(r'const DATA = (\[.*?\]);\n',src,re.S)
-src=src[:m.start(1)]+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k=='sv' and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
 
 def es(n): return f'{n:,}'.replace(',','.')
 tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=tot-casas
 bc=collections.Counter(r['b'] for r in rows)
 avg=round(sum(r['p'] for r in rows)/tot)
 multi=sum(len(r['l'])>1 for r in rows)
+repost=sum(1 for r in rows if any(len(v)>1 for v in r['l'].values()))
 pc=collections.Counter(r['f'] for r in flat)
 def card(n,l): return f'      <div class="stat-card"><div class="stat-num">{n}</div><div class="stat-label">{l}</div></div>\n'
 res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')

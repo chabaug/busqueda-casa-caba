@@ -31,7 +31,7 @@ def group(recs,verbose=False):
         ri,rj=find(i),find(j)
         if ri==rj: return False
         portals_i={recs[k]['f'] for k in members[ri]};portals_j={recs[k]['f'] for k in members[rj]}
-        if portals_i&portals_j: return False
+        if portals_i&portals_j and tier!=3: return False
         parent[rj]=ri;members[ri]|=members.pop(rj);return True
     keys=[addr_key(r['d']) for r in recs]
     # tier 1: same street tokens, number within same hundred block (+-1 block tolerance handled by |diff|<=60)
@@ -57,7 +57,19 @@ def group(recs,verbose=False):
                 i,j=idx[x],idx[y]
                 if (keys[i] is None or keys[j] is None) and ok_pair(recs[i],recs[j],2):
                     if try_union(i,j,2): t2+=1
-    if verbose: print('tier1 unions',t1,'tier2 unions',t2)
+    # tier 3: repetidos del MISMO portal (reposts): misma calle y numero exactos, mismo m2 y ambientes, precio casi igual
+    t3=0
+    for st,idx in bystreet.items():
+        for x in range(len(idx)):
+            for y in range(x+1,len(idx)):
+                i,j=idx[x],idx[y]
+                a,b=recs[i],recs[j]
+                if a['f']!=b['f'] or keys[i][1]!=keys[j][1]: continue
+                if not(a['m'] and b['m'] and a['a']==b['a']): continue
+                if abs(a['m']-b['m'])>0.03*max(a['m'],b['m']): continue
+                if abs(a['p']-b['p'])>0.02*max(a['p'],b['p']): continue
+                if try_union(i,j,3): t3+=1
+    if verbose: print('tier1 unions',t1,'tier2 unions',t2,'tier3 (mismo portal) unions',t3)
     groups=collections.defaultdict(list)
     for i in range(n): groups[find(i)].append(i)
     return list(groups.values())
