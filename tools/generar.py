@@ -1,0 +1,61 @@
+"""Regenera index.html a partir de data/registros.json (un registro por aviso de portal).
+
+Agrupa las propiedades repetidas entre portales (tools/dedup.py), reescribe el
+arreglo DATA y todas las estadisticas hardcodeadas de la pagina.
+Uso:  python tools/generar.py
+"""
+import json,re,collections,os,sys
+HERE=os.path.dirname(os.path.abspath(__file__))
+ROOT=os.path.dirname(HERE)
+sys.path.insert(0,HERE)
+from dedup import group,addr_key
+INDEX=os.path.join(ROOT,'index.html')
+flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8'))
+PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
+ORDER=['p','t','b','a','m','d','f','u','l','st','sdist','sname','rc','br','dm']
+
+def quality(r):
+    return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp') else 0)
+
+def merge(members):
+    ms=sorted(members,key=quality,reverse=True)
+    out=dict(ms[0])
+    out['l']={r['f']:r['u'] for r in sorted(ms,key=lambda r:PORTALS.index(r['f']))}
+    for r in ms[1:]:
+        if not out['m'] and r['m']: out['m']=r['m']
+        if out['st'] is None and r['st'] is not None:
+            out['st'],out['sdist'],out['sname']=r['st'],r['sdist'],r['sname']
+        if not addr_key(out['d']) and addr_key(r['d']): out['d']=r['d']
+        out['dm']=out['dm'] or r['dm']
+        out['br']=out['br'] or r['br']
+        out['a']=out['a'] or r['a']
+    return {k:out.get(k) for k in ORDER}
+
+groups=group(flat,True)
+rows=[merge([flat[i] for i in g]) for g in groups]
+rows.sort(key=lambda r:(r['p'],r['b']))
+
+src=open(INDEX,encoding='utf-8').read()
+m=re.search(r'const DATA = (\[.*?\]);\n',src,re.S)
+src=src[:m.start(1)]+json.dumps(rows,ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+
+def es(n): return f'{n:,}'.replace(',','.')
+tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=tot-casas
+bc=collections.Counter(r['b'] for r in rows)
+avg=round(sum(r['p'] for r in rows)/tot)
+multi=sum(len(r['l'])>1 for r in rows)
+pc=collections.Counter(r['f'] for r in flat)
+def card(n,l): return f'      <div class="stat-card"><div class="stat-num">{n}</div><div class="stat-label">{l}</div></div>\n'
+res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')
+src=re.sub(r'(<section id="resumen">\s*<div class="eyebrow">Resumen</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+res+mm.group(2),src,count=1,flags=re.S)
+por=''.join(card(es(n),f) for f,n in pc.most_common())
+src=re.sub(r'(<section id="por-portal">\s*<div class="eyebrow">Por portal</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+por+mm.group(2),src,count=1,flags=re.S)
+top=bc.most_common(15);mx=top[0][1]
+brows=''.join(f'<div class="bbar-row"><span class="bbar-label">{b}</span><div class="bbar-track"><div class="bbar-fill" style="width:{c/mx*100:.1f}%"></div></div><span class="bbar-count">{c}</span></div>' for b,c in top)
+src=re.sub(r'(<div class="bbar-list">\n).*?(\n    </div>\n  </section>)',lambda mm:mm.group(1)+brows+mm.group(2),src,count=1,flags=re.S)
+fold=lambda t:t.lower().replace('á','a').replace('é','e').replace('í','i').replace('ó','o').replace('ú','u')
+opts=''.join(f'<option value="{b}">{b} ({c})</option>' for b,c in sorted(bc.items(),key=lambda x:fold(x[0])))
+src=re.sub(r'(<select id="f-barrio">\s*<option value="">Todos</option>\n).*?(\n        </select>)',lambda mm:mm.group(1)+opts+mm.group(2),src,count=1,flags=re.S)
+src=re.sub(r'<span>[\d.]+ (?:avisos|propiedades) · \d+ barrios</span>',f'<span>{es(tot)} propiedades · {len(bc)} barrios</span>',src,count=1)
+open(INDEX,'w',encoding='utf-8',newline='').write(src)
+print('flat',len(flat),'-> filas',tot,'| en 2+ portales',multi,'| casas',casas,'ph',ph,'barrios',len(bc),'| por portal',dict(pc))
