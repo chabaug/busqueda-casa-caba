@@ -38,6 +38,24 @@ def merge(members):
     return {k:out.get(k) for k in ORDER}
 
 groups=group(flat,True)
+# Repetidos confirmados comparando fotos (data/duplicados_por_foto.json: pares de URLs de la misma propiedad)
+_fp=os.path.join(ROOT,'data','duplicados_por_foto.json')
+if os.path.exists(_fp):
+    _u2i={r['u']:i for i,r in enumerate(flat)}
+    _par=list(range(len(flat)))
+    def _f(x):
+        while _par[x]!=x: _par[x]=_par[_par[x]];x=_par[x]
+        return x
+    for _g in groups:
+        for _i in _g[1:]: _par[_f(_i)]=_f(_g[0])
+    _n=0
+    for _a,_b in json.load(open(_fp,encoding='utf-8')):
+        if _a in _u2i and _b in _u2i and _f(_u2i[_a])!=_f(_u2i[_b]):
+            _par[_f(_u2i[_a])]=_f(_u2i[_b]);_n+=1
+    _gg=collections.defaultdict(list)
+    for _i in range(len(flat)): _gg[_f(_i)].append(_i)
+    groups=list(_gg.values())
+    print('uniones extra por foto:',_n)
 rows=[merge([flat[i] for i in g]) for g in groups]
 rows.sort(key=lambda r:(r['p'],r['b']))
 

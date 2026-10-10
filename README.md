@@ -17,3 +17,10 @@ git push
 ```
 
 GitHub Pages sirve automáticamente desde `main`.
+
+## Datos y herramientas
+
+- `data/registros.json`: un registro por aviso de portal (fuente de verdad).
+- `data/dadas_de_baja.json`: avisos archivados (dados de baja, sin verificar o excluidos por descripción).
+- `data/duplicados_por_foto.json`: pares de avisos que son la misma propiedad según la comparación de fotos.
+- `python tools/generar.py` regenera `index.html` (unifica repetidos y reescribe las estadísticas).
