@@ -16,6 +16,9 @@
   --brick: #9c4b36;
   --line: #d3cdba;
   --line-strong: #b7b09a;
+  --visit: #6a5fc1;
+  --visit-bg: rgba(106, 95, 193, 0.09);
+  --visit-bg-strong: rgba(106, 95, 193, 0.2);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,6 +34,9 @@
     --brick: #cf8267;
     --line: #2c332f;
     --line-strong: #3c443e;
+    --visit: #a99ef0;
+    --visit-bg: rgba(169, 158, 240, 0.12);
+    --visit-bg-strong: rgba(169, 158, 240, 0.18);
   }
 }
 
@@ -46,6 +52,9 @@
   --brick: #cf8267;
   --line: #2c332f;
   --line-strong: #3c443e;
+  --visit: #a99ef0;
+  --visit-bg: rgba(169, 158, 240, 0.12);
+  --visit-bg-strong: rgba(169, 158, 240, 0.18);
 }
 
 * { box-sizing: border-box; }
@@ -382,6 +391,11 @@ tbody tr.row-baja { background: rgba(160, 60, 40, 0.07); }
 .new-badge, .baja-badge { display: inline-block; font-size: 0.62rem; letter-spacing: .02em; text-transform: uppercase; border-radius: 3px; padding: 1px 5px; vertical-align: 1px; font-weight: 700; }
 .new-badge { color: #fff; background: #2e7d4f; }
 .baja-badge { color: #fff; background: #a03c28; }
+tbody tr.row-clicked { background: var(--visit-bg); }
+tbody tr.row-clicked:hover { background: var(--visit-bg-strong); }
+tbody tr.row-last { background: var(--visit-bg-strong); }
+tbody tr.row-last td:first-child { box-shadow: inset 4px 0 0 var(--visit); }
+.link-cell a.clicked::after { content: ' ✓'; color: var(--visit); font-weight: 700; }
 tbody tr.row-seen { opacity: 0.5; }
 tbody tr.row-seen:hover { opacity: 0.8; }
 
@@ -827,6 +841,13 @@ function scheduleSave() {
 
 const LOCAL_KEY = 'caba_busqueda_state_v1';
 const TOUCH_KEY = 'caba_busqueda_tocados_v1';
+const CLICK_KEY = 'caba_busqueda_clickeados_v1';
+const LAST_CLICK_KEY = 'caba_busqueda_ultimo_click_v1';
+// Links de avisos que abriste (por URL) y la fila del último que abriste, para ubicarte al volver.
+let clickedSet = new Set();
+let lastClicked = '';
+try { clickedSet = new Set(JSON.parse(localStorage.getItem(CLICK_KEY) || '[]')); lastClicked = localStorage.getItem(LAST_CLICK_KEY) || ''; } catch (e) { /* sin storage */ }
+const isClickedRow = r => urlsOf(r).some(u => clickedSet.has(u));
 
 function loadLocalBackup() {
   try {
@@ -939,7 +960,7 @@ function render() {
       const isSeen = isSeenRow(r);
       const isSaved = isSavedRow(r);
       return `
-      <tr class="${isSeen ? 'row-seen' : ''}${isExclusive(r) ? ' row-excl' : ''}${r.x ? ' row-baja' : ''}">
+      <tr data-u="${uAttr}" class="${isSeen ? 'row-seen' : ''}${isExclusive(r) ? ' row-excl' : ''}${r.x ? ' row-baja' : ''}${isClickedRow(r) ? ' row-clicked' : ''}${r.u === lastClicked ? ' row-last' : ''}">
         <td class="seen-cell"><input type="checkbox" class="seen-check" data-u="${uAttr}" ${isSeen ? 'checked' : ''}></td>
         <td class="save-cell"><button class="save-btn ${isSaved ? 'active' : ''}" data-u="${uAttr}" title="Guardar aviso">${isSaved ? '★' : '☆'}</button></td>
         <td class="nuevo-cell">${r.x ? '<span class="baja-badge" title="Este aviso ya no figura en los portales (lo tenías guardado)">baja</span>' : isNewRow(r) ? '<span class="new-badge" title="Apareció el ' + r.n + '; deja de figurar como nuevo cuando lo marcás como visto o guardado">nuevo</span>' : ''}</td>
@@ -974,7 +995,7 @@ function otherCell(r) {
 
 function linkCell(urls, sv, label) {
   sv = sv || [];
-  const a = (u, i) => `<a href="${escapeAttr(u)}" target="_blank" rel="noopener noreferrer"${i ? ' class="extra" title="Otra publicación de la misma propiedad en este portal"' : ''}>${i ? i + 1 : (label || 'Ver →')}</a>${sv.includes(u) ? '<span class="sv" title="No pude verificar si este aviso sigue publicado (el portal bloqueó la verificación)">?</span>' : ''}`;
+  const a = (u, i) => `<a href="${escapeAttr(u)}" target="_blank" rel="noopener noreferrer" class="${i ? 'extra' : ''}${clickedSet.has(u) ? ' clicked' : ''}"${i ? ' title="Otra publicación de la misma propiedad en este portal"' : ''}>${i ? i + 1 : (label || 'Ver →')}</a>${sv.includes(u) ? '<span class="sv" title="No pude verificar si este aviso sigue publicado (el portal bloqueó la verificación)">?</span>' : ''}`;
   const shown = urls.slice(0, 4).map(a).join(' ');
   if (urls.length <= 4) return shown;
   return shown + ` <details class="more"><summary>+${urls.length - 4}</summary>${urls.slice(4).map((u, i) => a(u, i + 4)).join(' ')}</details>`;
@@ -1045,6 +1066,20 @@ els.tbody.addEventListener('click', e => {
   if (onlySaved) render();
   scheduleSave();
 });
+
+function markClicked(e) {
+  const link = e.target.closest('.link-cell a');
+  if (!link || (e.type === 'auxclick' && e.button !== 1)) return;
+  const tr = link.closest('tr');
+  clickedSet.add(link.getAttribute('href'));
+  lastClicked = tr.dataset.u;
+  try { localStorage.setItem(CLICK_KEY, JSON.stringify([...clickedSet])); localStorage.setItem(LAST_CLICK_KEY, lastClicked); } catch (err) { /* sin storage */ }
+  els.tbody.querySelectorAll('tr.row-last').forEach(x => x.classList.remove('row-last'));
+  tr.classList.add('row-clicked', 'row-last');
+  link.classList.add('clicked');
+}
+els.tbody.addEventListener('click', markClicked);
+els.tbody.addEventListener('auxclick', markClicked);
 
 els.seenToggle.addEventListener('click', () => {
   onlySeen = !onlySeen;
