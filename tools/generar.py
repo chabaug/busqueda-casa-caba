@@ -14,7 +14,7 @@ flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8')
 PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
 BIG3=('ZonaProp','ArgenProp','MercadoLibre')
 def porder(f): return (PORTALS.index(f) if f in PORTALS else 99, f)
-ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm']
+ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm','n']
 
 def quality(r):
     return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp','Mudafy') else 0)
@@ -35,6 +35,8 @@ def merge(members):
         out['dm']=out['dm'] or r['dm']
         out['br']=out['br'] or r['br']
         out['a']=out['a'] or r['a']
+    ns=[r.get('n') for r in ms if r.get('n')]
+    out['n']=max(ns) if ns else None
     return {k:out.get(k) for k in ORDER}
 
 groups=group(flat,True)
@@ -61,7 +63,19 @@ rows.sort(key=lambda r:(r['p'],r['b']))
 
 src=open(INDEX,encoding='utf-8').read()
 m=re.search(r'const DATA = (\[.*?\]);\n',src,re.S)
-src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k=='sv' and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k in('sv','n') and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+
+# Avisos dados de baja: solo se muestran en la pagina si estaban guardados con la estrella.
+_bj=json.load(open(os.path.join(ROOT,'data','dadas_de_baja.json'),encoding='utf-8'))
+_live={u for r in flat for u in [r['u']]}
+bajas=[]
+for r in _bj:
+    if r['u'] in _live: continue
+    o={k:r.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm']}
+    o['l']={r['f']:[r['u']]}
+    bajas.append(o)
+_bjs='const BAJAS = '+json.dumps(bajas,ensure_ascii=False,separators=(',',':'))+';'
+src=re.sub(r'const BAJAS = \[.*?\];\n',lambda mm:_bjs+'\n',src,count=1,flags=re.S)
 
 def es(n): return f'{n:,}'.replace(',','.')
 tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=tot-casas
