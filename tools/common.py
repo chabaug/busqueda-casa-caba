@@ -32,7 +32,7 @@ def flags(r,umbral=35.3):
     else: r.setdefault('rc',False)
     r['br']=bool((r['m'] and r['a'] and r['m']/r['a']>=umbral) or AMPLIO_RE.search(t))
     return r
-ESCALERA_RE=re.compile(r'por escalera|escalera de acceso|1er\.? piso|primer piso|1[°º] piso|(?:ph|departamento|depto|dpto)\s+(?:\w+\s+){0,3}(?:en|a)\s+planta alta',re.I)
+ESCALERA_RE=re.compile(r'por escalera|escalera de acceso|\b1er\.? piso|primer piso|\b1[°º] piso|(?:ph|departamento|depto|dpto)\s+(?:\w+\s+){0,3}(?:en|a)\s+planta alta',re.I)
 def motivo_descripcion(txt):
     m=ESCALERA_RE.search(txt or '')
     return m.group(0).lower() if m else None
@@ -58,10 +58,11 @@ def key(u):
 # o esta ubicado en primer piso/planta alta. Un PH duplex con entrada en PB y dormitorios arriba es valido,
 # igual que una PB con departamentos arriba.
 _ALTO=[r'(?:se\s+)?accede\s+(?:por|mediante|a\s+traves\s+de)\s+(?:una\s+)?escalera',r'acceso\s+(?:por|mediante)\s+(?:una\s+)?escalera',
- r'escalera\s+de\s+acceso',r'(?:subiendo|al\s+subir)\s+(?:por\s+)?(?:la\s+|una\s+)?escalera',r'por\s+escalera\s+(?:se\s+llega|llegamos|accedemos|independiente)',
+ r'escalera\s+de\s+acceso',r'accede\s+al?\s+(?:\w+\s+){0,2}piso\s+(?:por|mediante)\s+(?:una\s+)?(?:\w+\s+)?escalera',r'(?:subiendo|al\s+subir)\s+(?:por\s+)?(?:la\s+|una\s+)?escalera',r'por\s+escalera\s+(?:se\s+llega|llegamos|accedemos|independiente)',
  r'(?:ubicad[oa]|situad[oa]|ph|unidad|departamento|depto)\s+(?:\w+\s+){0,2}(?:en|al)\s+(?:el\s+)?(?:1(?:er|ro|°|º)?\.?|primer)\s+piso',
  r'(?:ph|unidad|departamento|depto)\s+(?:\w+\s+){0,3}(?:en|de)\s+planta\s+alta',r'en\s+(?:el\s+)?(?:1(?:er|ro|°|º)?\.?|primer|segundo|2(?:do|°|º))\s+piso\s+por\s+escalera',
- r'\bph\s+(?:al\s+)?(?:contrafrente|frente)?\s*(?:en\s+)?(?:1(?:er|°|º)?|primer)\s+piso',r'sin\s+ascensor',r'(?:1(?:er|ro|°|º)?\.?|primer|segundo|2(?:do|°|º))\s+piso\s+(?:por|x)\s+escalera']
+ r'\bph\s+(?:al\s+)?(?:contrafrente|frente)?\s*(?:en\s+)?(?:1(?:er|°|º)?|primer)\s+piso',r'(?:1(?:er|ro|°|º)?\.?|primer|segundo|2(?:do|°|º))\s+piso\s+(?:por|x)\s+escalera',
+ r'piso\s+(?:n(?:ro|°|º)?\.?\s*)?(?:1|2|uno|dos)\b\s+(?:por|x)\s+escalera',r'(?:ubicad[oa]|situad[oa]|ph|unidad|departamento|depto|emplazad[oa])\s+(?:\w+\s+){0,2}(?:en|al)\s+(?:el\s+)?piso\s+(?:n(?:ro|°|º)?\.?\s*)?(?:1|2|uno|dos)\b']
 _PB=[r'planta\s+baja',r'\bp\.?\s?b\.?\b',r'a\s+nivel\s+(?:de\s+)?(?:la\s+)?(?:calle|vereda)',r'sin\s+escaleras?',r'(?:todo|toda)\s+en\s+una\s+planta',
  r'(?:con|tiene)\s+(?:dos|2|tres|3|\d)?\s*(?:departamentos|deptos|unidades)\s+(?:arriba|encima|en\s+planta\s+alta)',r'entrada\s+(?:independiente\s+)?(?:a\s+nivel|desde\s+la\s+calle|por\s+pasillo)',
  r'por\s+pasillo',r'al\s+fondo\s+(?:por\s+pasillo|en\s+pb)',r'primer[oa]?\s+(?:unidad\s+)?(?:al|del)\s+pasillo']
@@ -84,6 +85,9 @@ def _planta(t,tipo,alto,pb):
     if tipo=='Casa':
         if alto and re.search(r'acce|escalera de acceso|subiendo|al subir',alto): return 'alto',alto
         return ('PB',pb) if pb else ('?',None)
+    # acceso por escalera explicito ("piso 1 por escalera", "se accede por escalera"): gana aunque se mencione PB o
+    # "entrada independiente desde la calle" (la puerta esta en la calle pero la unidad esta arriba)
+    if alto and (('piso' in alto and 'escalera' in alto) or re.search(r'acce|subiendo|al subir',alto)): return 'alto',alto
     if alto and not (pb and re.search(r'entrada|acceso|ingreso',t[max(0,t.find(pb)-40):t.find(pb)+40])): return 'alto',alto
     if pb: return 'PB',pb
     return ('alto',alto) if alto else ('?',None)
@@ -91,3 +95,14 @@ _EXTRA={'patio':r'\bpatio','terraza':r'terraza','parrilla':r'parrilla','cochera'
  'sin_expensas':r'sin\s+expensas','luminoso':r'luminos','jardin':r'jard[ií]n','reciclar':r'a\s+reciclar|a\s+refaccionar|para\s+refaccionar|demoler'}
 _EXTRA={k:re.compile(v,re.I) for k,v in _EXTRA.items()}
 def extras(texto): return [k for k,r in _EXTRA.items() if r.search(texto or '')]
+
+# PH con "piso 1" / "1er piso" / "planta alta" en el titulo o la URL: la unidad esta arriba.
+TITULO_ALTO_RE=re.compile(r'\bpiso\s*(?:n(?:ro|°|º)?\.?\s*)?(?:1|2|uno|dos)\b|\b(?:1er|1ro|primer|2do|segundo)\s+piso\b|\b1[°º]\s*piso\b|\bph\s+(?:en\s+)?planta\s+alta\b',re.I)
+def titulo_alto(tipo,*textos):
+    if tipo!='PH': return None
+    for x in textos:
+        t=nz(x or '').replace('-',' ').replace('_',' ')
+        m=TITULO_ALTO_RE.search(t)
+        # 'PB y 1er piso' / 'planta baja y primer piso' = duplex que incluye la PB: no se descarta
+        if m and not re.search(r'(?:\bpb|planta\s+baja)\s*(?:y|\+|/)\s*$',t[max(0,m.start()-20):m.start()]): return m.group(0)
+    return None

@@ -65,6 +65,8 @@ def procesar(portal,raw,us):
         if x.get('_dead'): c['publicacion finalizada']+=1;continue
         texto=' '.join(filter(None,[x.get('title'),x.get('info'),d]))
         pl,ev=C.planta(texto,x['t'])
+        ta=C.titulo_alto(x['t'],x['u'],x.get('title'))
+        if ta and pl!='alto': pl,ev='alto','título/URL: '+ta
         x['pl'],x['pl_ev'],x['ex']=pl,ev,C.extras(texto)
         if pl=='alto':
             x['motivo']='descripción: acceso por escalera / planta alta ('+ev+')'
