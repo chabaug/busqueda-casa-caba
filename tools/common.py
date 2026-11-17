@@ -106,3 +106,45 @@ def titulo_alto(tipo,*textos):
         # 'PB y 1er piso' / 'planta baja y primer piso' = duplex que incluye la PB: no se descarta
         if m and not re.search(r'(?:\bpb|planta\s+baja)\s*(?:y|\+|/)\s*$',t[max(0,m.start()-20):m.start()]): return m.group(0)
     return None
+
+# --- Espacios grandes para reciclar (nov 2026): galpones, oficinas, locales -----------------------------
+# Buscados para convertir en vivienda con un ambiente grande (sala de ensayo / sala + living).
+GRANDES=('Galpón','Oficina','Local')
+M2_MIN_GRANDES=70
+PMIN_GRANDES=60000
+_M2_RE=re.compile(r'(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{2,4}(?:,\d+)?)\s*(?:m2|m²|mts2?|metros\s+cuadrados|mt2)',re.I)
+def m2_texto(texto):
+    """Mayor superficie mencionada en el texto (m²), 0 si no hay."""
+    v=[float(x.replace('.','').replace(',','.')) if re.match(r'^\d{1,3}\.\d{3}$',x) else float(x.replace(',','.')) for x in _M2_RE.findall(nz(texto))]
+    v=[x for x in v if 15<=x<=5000]
+    return int(max(v)) if v else 0
+# Oficina en edificio, piso alto: no sirve (sin acceso a nivel de calle, vecinos encima y debajo)
+OF_ALTO_RE=re.compile(r'\bsemi\s*piso\b|\bpiso\s+(?:n(?:ro|°|º)?\.?\s*)?\d{1,2}\b|\b\d{1,2}\s*(?:°|º|er|ro|do|to|vo|no|mo)\s*piso\b|\b(?:primer|segundo|tercer|cuarto|quinto|sexto|septimo|octavo|noveno|decimo)\s+piso\b|\bpiso\s+alto\b|\bplanta\s+alta\b|\btorre\b|\bentrepiso\b|\bsubsuelo\b',re.I)
+NO_GRANDE_RE=re.compile(r'\bfondo\s+de\s+comercio\b|\bgaleria\b|\bcochera\b(?!.*\bgalp)|^\s*(?:venta\s+(?:de\s+)?)?(?:terreno|lote)\b(?!.*galp)',re.I)
+# Un ambiente grande: planta libre, salon, nave, quincho, taller, doble altura, loft, o un ambiente de 25 m2 o mas
+_AG=[r'planta\s+libre',r'\bsalon\b(?!\s+de\s+usos)',r'\bnave\b',r'\bquincho\b',r'\btaller\b',r'doble\s+altura',r'\bloft\b',r'\bsotano\b',r'gran\s+(?:ambiente|espacio|living)',
+     r'(?:living|ambiente|espacio|salon|estar)(?:\s+\w+){0,3}\s+de\s+(?:2[5-9]|[3-9]\d|\d{3})\s*(?:m2|m²|mts)']
+_AG=[re.compile(x,re.I) for x in _AG]
+_AG_DIM=re.compile(r'(?:living|ambiente|espacio|salon|estar|comedor)(?:\s+\w+){0,3}\s+de\s+(\d+(?:[.,]\d+)?)\s*(?:m(?:ts)?\.?\s*)?x\s*(\d+(?:[.,]\d+)?)',re.I)
+def ambiente_grande(texto,tipo,m=0,a=0):
+    """Evidencia (str) de que hay al menos un ambiente grande, o None."""
+    t=nz(texto)
+    if tipo in ('Galpón','Local') and m>=M2_MIN_GRANDES: return f'{tipo.lower()} de {m} m²'
+    for r in _AG:
+        x=r.search(t)
+        if x: return re.sub(r'\s+',' ',x.group(0))
+    for x in _AG_DIM.finditer(t):
+        a1,a2=(float(g.replace(',','.')) for g in x.groups())
+        if 25<=a1*a2<=400: return re.sub(r'\s+',' ',x.group(0))
+    if tipo=='Oficina' and m>=M2_MIN_GRANDES and (a<=2 or m/a>=30): return f'oficina de {m} m² en {a or 1} ambiente(s)'
+    return None
+def filtro_grande(x,texto):
+    """Motivo para descartar un galpon/oficina/local, o None si sirve."""
+    t=nz(' '.join(filter(None,[x.get('title'),x.get('u','').replace('-',' ')])))
+    if NO_GRANDE_RE.search(t): return 'no es un espacio reciclable ('+NO_GRANDE_RE.search(t).group(0)+')'
+    if x['t']=='Oficina':
+        mo=OF_ALTO_RE.search(nz(texto+' '+t))
+        if mo: return 'oficina en piso alto ('+mo.group(0)+')'
+    pl,ev=planta(texto,'Casa')
+    if pl=='alto': return 'acceso por escalera ('+ev+')'
+    return None

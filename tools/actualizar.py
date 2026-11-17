@@ -1,5 +1,5 @@
 """Pipeline de actualizacion: toma los avisos crudos de cada portal, descarta lo ya conocido,
-aplica los filtros (barrios excluidos, 3+ ambientes, rango, descripcion por escalera/1er piso),
+aplica los filtros (barrios excluidos, 3+ ambientes o 70+ m2 para galpon/oficina/local, rango, descripcion por escalera/1er piso),
 enriquece con subte y banderas, y agrega los nuevos a data/registros.json / dadas_de_baja.json.
 Uso: python tools/actualizar.py <dir_pickles>   (remax.pkl, argenprop.pkl, ml.pkl)
 """
@@ -17,6 +17,7 @@ def get(u):
 def detalle_remax(x):
     slug=x['u'].rsplit('/',1)[1]
     j=json.loads(get(f"https://api-ar.redremax.com/remaxweb-ar/api/listings/findBySlug/{slug}"))['data']
+    if not j: x['_dead']=True;return ''
     return j.get('description') or ''
 def detalle_ml(x):
     s=get(x['u'])
@@ -52,9 +53,11 @@ def candidatos(raw,us,pmin=120000,pmax=230000):
             m=re.search(r'-(\d+)-ambientes?(?:--|-_)',x['u'])
             if m: x['a']=int(m.group(1))
         if x.get('vago'): c['emprendimiento/rango']+=1;continue
-        if not pmin<=x['p']<=pmax: c['precio']+=1;continue
+        g=x['t'] in C.GRANDES
+        if not (C.PMIN_GRANDES if g else pmin)<=x['p']<=pmax: c['precio']+=1;continue
         if C.excluido(x['b']): c['barrio excluido']+=1;continue
-        if x['a']<3: c['<3 amb']+=1;continue
+        if not g and x['a']<3: c['<3 amb']+=1;continue
+        if g and x['m'] and x['m']<C.M2_MIN_GRANDES: c['espacio chico (<%d m²)'%C.M2_MIN_GRANDES]+=1;continue
         out.append(x)
     return out,c
 def procesar(portal,raw,us):
@@ -64,8 +67,14 @@ def procesar(portal,raw,us):
     for x,d in zip(cands,descs):
         if x.get('_dead'): c['publicacion finalizada']+=1;continue
         texto=' '.join(filter(None,[x.get('title'),x.get('info'),d]))
-        pl,ev=C.planta(texto,x['t'])
-        ta=C.titulo_alto(x['t'],x['u'],x.get('title'))
+        if x['t'] in C.GRANDES:
+            if not x['m']: x['m']=C.m2_texto(texto)
+            if x['m']<C.M2_MIN_GRANDES: c['espacio chico o sin m²']+=1;continue
+            mot=C.filtro_grande(x,texto)
+            if mot: c[mot.split(' (')[0]]+=1;continue
+        x['ag']=C.ambiente_grande(texto,x['t'],x['m'],x['a'])
+        pl,ev=C.planta(texto,'Casa' if x['t'] in C.GRANDES else x['t'])
+        ta=C.titulo_alto(x['t'],x['u'],x.get('title'))  # solo aplica a PH
         if ta and pl!='alto': pl,ev='alto','título/URL: '+ta
         x['pl'],x['pl_ev'],x['ex']=pl,ev,C.extras(texto)
         if pl=='alto':
@@ -77,7 +86,9 @@ def procesar(portal,raw,us):
 def finalizar(x,hoy):
     x['st'],x['sdist'],x['sname']=C.subte(x.get('lat'),x.get('lon'))
     C.flags(x)
-    return {k:x.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm','pl','pl_ev','ex']}
+    if x['t'] in C.GRANDES: x['rc']=False
+    x['br']=bool(x['br'] or x.get('ag'))
+    return {k:x.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm','pl','pl_ev','ex','ag']}
 if __name__=='__main__':
     D=sys.argv[1];hoy=datetime.date.today().isoformat()
     reg,baja,us=C.cargar();us={C.key(u) for u in us};nuevos=[];archivo=[]

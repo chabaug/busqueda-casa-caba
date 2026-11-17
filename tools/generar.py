@@ -14,7 +14,7 @@ flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8')
 PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
 BIG3=('ZonaProp','ArgenProp','MercadoLibre')
 def porder(f): return (PORTALS.index(f) if f in PORTALS else 99, f)
-ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm','n']
+ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm','ag','n']
 
 def quality(r):
     return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp','Mudafy') else 0)
@@ -34,6 +34,7 @@ def merge(members):
         if not addr_key(out['d']) and addr_key(r['d']): out['d']=r['d']
         out['dm']=out['dm'] or r['dm']
         out['br']=out['br'] or r['br']
+        out['ag']=out.get('ag') or r.get('ag')
         out['a']=out['a'] or r['a']
     ns=[r.get('n') for r in ms if r.get('n')]
     out['n']=max(ns) if ns else None
@@ -63,7 +64,7 @@ rows.sort(key=lambda r:(r['p'],r['b']))
 
 src=open(INDEX,encoding='utf-8').read()
 m=re.search(r'const DATA = (\[.*?\]);\n',src,re.S)
-src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k in('sv','n') and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k in('sv','n','ag') and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
 
 # Avisos dados de baja: solo se muestran en la pagina si estaban guardados con la estrella.
 _bj=json.load(open(os.path.join(ROOT,'data','dadas_de_baja.json'),encoding='utf-8'))
@@ -78,7 +79,7 @@ _bjs='const BAJAS = '+json.dumps(bajas,ensure_ascii=False,separators=(',',':'))+
 src=re.sub(r'const BAJAS = \[.*?\];\n',lambda mm:_bjs+'\n',src,count=1,flags=re.S)
 
 def es(n): return f'{n:,}'.replace(',','.')
-tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=tot-casas
+tot=len(rows);casas=sum(r['t']=='Casa' for r in rows);ph=sum(r['t']=='PH' for r in rows);grandes=tot-casas-ph
 bc=collections.Counter(r['b'] for r in rows)
 avg=round(sum(r['p'] for r in rows)/tot)
 multi=sum(len(r['l'])>1 for r in rows)
@@ -86,7 +87,7 @@ solo=sum(1 for r in rows if not any(p in r['l'] for p in BIG3))
 repost=sum(1 for r in rows if any(len(v)>1 for v in r['l'].values()))
 pc=collections.Counter(r['f'] for r in flat)
 def card(n,l): return f'      <div class="stat-card"><div class="stat-num">{n}</div><div class="stat-label">{l}</div></div>\n'
-res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')+card(es(solo),'Solo en inmobiliarias')
+res=card(es(tot),'Propiedades únicas')+card(es(casas),'Casas')+card(es(ph),'PH')+card(es(grandes),'Galpón / oficina / local')+card(len(bc),'Barrios con avisos')+card(f'USD {es(avg)}','Precio promedio')+card(es(multi),'En 2+ portales')+card(es(solo),'Solo en inmobiliarias')
 src=re.sub(r'(<section id="resumen">\s*<div class="eyebrow">Resumen</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+res+mm.group(2),src,count=1,flags=re.S)
 por=''.join(card(es(n),f) for f,n in pc.most_common())
 src=re.sub(r'(<section id="por-portal">\s*<div class="eyebrow">Por portal</div>\s*<div class="stat-grid">\n).*?(    </div>\n  </section>)',lambda mm:mm.group(1)+por+mm.group(2),src,count=1,flags=re.S)
@@ -98,4 +99,4 @@ opts=''.join(f'<option value="{b}">{b} ({c})</option>' for b,c in sorted(bc.item
 src=re.sub(r'(<select id="f-barrio">\s*<option value="">Todos</option>\n).*?(\n        </select>)',lambda mm:mm.group(1)+opts+mm.group(2),src,count=1,flags=re.S)
 src=re.sub(r'<span>[\d.]+ (?:avisos|propiedades) · \d+ barrios</span>',f'<span>{es(tot)} propiedades · {len(bc)} barrios</span>',src,count=1)
 open(INDEX,'w',encoding='utf-8',newline='').write(src)
-print('flat',len(flat),'-> filas',tot,'| en 2+ portales',multi,'| casas',casas,'ph',ph,'barrios',len(bc),'| por portal',dict(pc))
+print('flat',len(flat),'-> filas',tot,'| en 2+ portales',multi,'| casas',casas,'ph',ph,'grandes',grandes,'barrios',len(bc),'| por portal',dict(pc))

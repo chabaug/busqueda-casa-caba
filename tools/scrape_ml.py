@@ -1,5 +1,7 @@
 """Recorre MercadoLibre Inmuebles (Casas y PH, CABA, USD 120k-230k) por franjas de precio (ML corta a ~42 paginas)."""
 import urllib.request,re,html,time
+TIPOS={'casas':'Casa','ph':'PH','galpones':'Galpón','oficinas':'Oficina','locales':'Local'}
+GRANDES={'galpones','oficinas','locales'}
 from concurrent.futures import ThreadPoolExecutor
 UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36"}
 def get(u,tries=3):
@@ -21,15 +23,14 @@ def parse(s,tipo):
         mm=next((re.findall(r'\d+',x) for x in attrs if 'm²' in x or 'm\xb2' in x),None)
         loc=html.unescape((re.search(r'poly-component__location">(.*?)</span>',blk,re.S) or [0,''])[1])
         parts=[x.strip() for x in loc.split(',')]
-        out.append(dict(p=int(pr.group(1)),t='Casa' if tipo=='casas' else 'PH',b=parts[-2] if len(parts)>=2 else '',a=int(amb) if amb else 0,
+        out.append(dict(p=int(pr.group(1)),t=TIPOS[tipo],b=parts[-2] if len(parts)>=2 else '',a=int(amb) if amb else 0,
             m=int(mm[-1]) if mm else 0,d=parts[0].title() if parts else '',f='MercadoLibre',u=u,title=html.unescape(a.group(1)).strip(),
             vago=bool(re.search(r'\d\s*a\s*\d',' '.join(attrs)) or 'Desde' in blk[:blk.find('poly-component__location')])))
     return out
-def fetch(pmin=120000,pmax=230000,paso=10000,workers=4):
+def fetch(pmin=120000,pmax=230000,paso=10000,workers=4,pmin_grandes=60000):
     res=[]
-    bands=[(x,min(x+paso,pmax)) for x in range(pmin,pmax,paso)]
-    for tipo in ('casas','ph'):
-        for lo,hi in bands:
+    for tipo in TIPOS:
+        for lo,hi in [(x,min(x+paso,pmax)) for x in range(pmin_grandes if tipo in GRANDES else pmin,pmax,paso)]:
             base=f"https://inmuebles.mercadolibre.com.ar/{tipo}/venta/capital-federal/%s_PriceRange_{lo}USD-{hi}USD_NoIndex_True"
             s=get(base%'');tot=int((re.findall(r'([\d.]+) resultados',s) or ['0'])[0].replace('.',''))
             page=parse(s,tipo)

@@ -10,7 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import common as C
 from actualizar import get
-D=sys.argv[1];hoy=datetime.date.today().isoformat();PMIN,PMAX=120000,230000
+D=sys.argv[1];hoy=datetime.date.today().isoformat();PMAX=230000
+def PMINr(r): return C.PMIN_GRANDES if r['t'] in C.GRANDES else 120000
 reg,baja,_=C.cargar()
 nuevos,archivo=pickle.load(open(os.path.join(D,'resultado.pkl'),'rb'))
 live={}
@@ -39,13 +40,13 @@ for r in reg:
     f=r['f'];k=C.key(r['u'])
     if f in live and k in live[f]:
         p=live[f][k]['p']
-        if p!=r['p'] and PMIN<=p<=PMAX: r['p']=p;cambios+=1
+        if p!=r['p'] and PMINr(r)<=p<=PMAX: r['p']=p;cambios+=1
         quedan.append(r);continue
     if f=='ArgenProp' and f in live: bajas.append(dict(r,motivo='baja (ya no figura en el relevamiento)',fecha=hoy));continue
     if k in estado:
         vivo,precio=estado[k]
         if vivo is None: dudosos+=1;quedan.append(r);continue
-        if vivo and (precio is None or PMIN<=precio<=PMAX):
+        if vivo and (precio is None or PMINr(r)<=precio<=PMAX):
             if precio and precio!=r['p']: r['p']=precio;cambios+=1
             quedan.append(r);continue
         bajas.append(dict(r,motivo='baja (validado)' if not vivo else 'baja (precio fuera de rango)',fecha=hoy));continue
