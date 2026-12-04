@@ -148,3 +148,62 @@ def filtro_grande(x,texto):
     pl,ev=planta(texto,'Casa')
     if pl=='alto': return 'acceso por escalera ('+ev+')'
     return None
+
+# --- Vecinos arriba/abajo y luz natural (dic 2026) ------------------------------------------------
+# Regla desde el 04/12: se descarta lo que tiene otra unidad encima o debajo, aunque sea PB. Un duplex propio vale.
+# Los patrones corren sobre texto sin tildes y en minuscula, y son compatibles con JavaScript (ArgenProp se
+# clasifica dentro del navegador).
+VEC_SI=[r'\b(?:departamentos?|deptos?|dptos?|unidad(?:es)?|vecinos?|viviendas?|ph|local(?:es)?)\s+(?:(?:en|por)\s+)?(?:arriba|encima|debajo|abajo)\b',
+ r'(?<!sin )(?<!no hay )(?<!no tiene )(?<!no posee )(?<!no es )(?<!administracion de )\bconsorcio\b',
+ r'\b(?:planta baja|pb|local|unidad|oficina|galpon)\s+(?:\w+\s+){0,2}(?:de|en)\s+(?:un\s+)?edificio\b',
+ r'\bedificio\s+de\s+(?:\w+\s+)?(?:\d+|dos|tres|cuatro|cinco)\s+(?:pisos|plantas|niveles)\b',
+ r'\b(?:normativa|reglamento|encargado|amenities|hall de entrada)\s+del\s+edificio\b']
+VEC_NO=[r'\b(?:sin|no tiene|no hay)\s+(?:nadie|vecinos?|unidad(?:es)?|departamentos?)\s+(?:ni\s+)?(?:arriba|encima|por encima)',
+ r'\bnada\s+(?:ni nadie\s+)?(?:por\s+)?(?:arriba|encima)', r'\bnadie\s+(?:por\s+)?(?:arriba|encima)',
+ r'\bcasa\s+(?:totalmente\s+|completamente\s+)?independiente\b', r'\blote\s+propio\b']
+SIN_LUZ=r'\bsin\s+(?:ventanas?|luz\s+natural|ventilacion\s+(?:ni|e)\s+iluminacion)\b|\bno\s+(?:tiene|posee|cuenta con)\s+luz\s+natural\b'
+LUZ={'patio':r'(?<!sin )\b(?:patios?|jardin)\b(?!\s+de\s+(?:comidas|infantes))','terraza':r'(?<!sin )\b(?:terrazas?|azotea)\b',
+ 'luminoso':r'\bluminos|\bluz\s+natural\b|\bmucha\s+luz\b'}
+# En Casa/PH 'consorcio' solo no prueba que haya alguien arriba (puede ser un PH de pasillo): solo cuenta en espacios grandes
+_VSI_CASA=[re.compile(x) for x in VEC_SI if 'consorcio' not in x]
+_VSI=[re.compile(x) for x in VEC_SI];_VNO=[re.compile(x) for x in VEC_NO]
+def luz_codigo(luz):
+    """['patio','terraza'] -> 'pt' ('x' = el aviso dice que no tiene luz natural)."""
+    return 'x' if 'sin_luz' in luz else ''.join(k[0] for k in luz)
+def ambiente(texto,tipo):
+    """(vec, evidencia, luz): vec 'si' (hay unidades arriba/abajo), 'no' (confirmado independiente) o None;
+    luz = lista de 'patio','terraza','luminoso' mencionados, o ['sin_luz']."""
+    t=re.sub(r'\s+',' ',nz(texto))
+    luz=['sin_luz'] if re.search(SIN_LUZ,t) else [k for k,r in LUZ.items() if re.search(r,t)]
+    def ctx(m): return t[max(0,m.start()-40):m.end()+40].strip()
+    mn=next((m for r in _VNO for m in [r.search(t)] if m),None)
+    if mn: return 'no',ctx(mn),luz
+    ms=next((m for r in (_VSI if tipo in GRANDES else _VSI_CASA) for m in [r.search(t)] if m),None)
+    if ms: return 'si',ctx(ms),luz
+    return None,None,luz
+
+# --- Sala de ensayo y living (dic 2026) -----------------------------------------------------------
+# Sala: una habitacion de 20 m2 o mas ademas del living (o que el aviso hable de sala de ensayo).
+SALA_MIN=20
+_CUARTO=r'(living|comedor|estar|ambiente|espacio|salon|dormitorio|habitacion|cuarto|quincho|taller|sotano|playroom|escritorio|estudio|deposito)'
+ROOM_DIM=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie))[a-z]+){0,3}?\s*[:(\-]?\s*(?:de\s+)?(\d{1,2}(?:[.,]\d+)?)\s*(?:m(?:ts)?\.?)?\s*x\s*(\d{1,2}(?:[.,]\d+)?)'
+ROOM_M2=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie))[a-z]+){0,3}?\s*(?:de|:|\()\s*(\d{2,3})(?:[.,]\d+)?\s*(?:m2|m²|mts2|mts\b|metros\s+cuadrados)'
+NO_CUARTO=r'aire\s+libre|descubiert|terraza|patio|lote'
+SALA_RE=r'\bsala\s+de\s+(?:ensayo|grabacion|musica)\b'
+LIVING_RE=r'\b(?:amplio|gran|enorme|espacioso)\s+(?:y\s+\w+\s+)?(?:living|estar|comedor)|\b(?:living|estar)(?:[\s\-/,]+(?:y\s+)?(?:comedor|cocina)){1,2}\s+(?:\w+\s+)?integrad|\bcocina\s+integrada\s+al?\s+(?:living|comedor|estar)|\bliving[\s\-/]*comedor\s+(?:muy\s+)?(?:amplio|grande|espacioso)'
+def espacios(texto,tipo,m=0):
+    """(evidencia de sala o None, hay living amplio/integrado)."""
+    t=re.sub(r'\s+',' ',nz(texto))
+    cuartos={}
+    for x in re.finditer(ROOM_DIM,t):
+        a=float(x.group(2).replace(',','.'))*float(x.group(3).replace(',','.'))
+        if SALA_MIN<=a<=300 and not re.search(NO_CUARTO,x.group(0)): cuartos[(x.group(1),round(a))]=x.group(0)
+    for x in re.finditer(ROOM_M2,t):
+        a=int(x.group(2))
+        if SALA_MIN<=a<=300 and not re.search(NO_CUARTO,x.group(0)): cuartos[(x.group(1),a)]=x.group(0)
+    sociales=[v for (n,_),v in cuartos.items() if n in('living','comedor','estar')]
+    otros=[v for (n,_),v in cuartos.items() if n not in('living','comedor','estar')]
+    s=re.search(SALA_RE,t)
+    sala=s.group(0) if s else (otros[0] if otros else sociales[1] if len(sociales)>1 else None)
+    if not sala and tipo in('Galpón','Local') and (m or 0)>=M2_MIN_GRANDES: sala=f'{tipo.lower()} de {m} m²'
+    return sala,bool(sociales or re.search(LIVING_RE,t))

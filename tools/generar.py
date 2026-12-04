@@ -14,7 +14,7 @@ flat=json.load(open(os.path.join(ROOT,'data','registros.json'),encoding='utf-8')
 PORTALS=['ZonaProp','ArgenProp','MercadoLibre','Remax']
 BIG3=('ZonaProp','ArgenProp','MercadoLibre')
 def porder(f): return (PORTALS.index(f) if f in PORTALS else 99, f)
-ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm','ag','n']
+ORDER=['p','t','b','a','m','d','f','u','l','sv','st','sdist','sname','rc','br','dm','ag','vec','lz','sa','lv','n']
 
 def quality(r):
     return (2 if r['st'] is not None else 0)+(1 if r['m'] else 0)+(1 if addr_key(r['d']) else 0)+(0.5 if r['f'] in('Remax','ArgenProp','Mudafy') else 0)
@@ -36,6 +36,11 @@ def merge(members):
         out['br']=out['br'] or r['br']
         out['ag']=out.get('ag') or r.get('ag')
         out['a']=out['a'] or r['a']
+    out['vec']='no' if any(r.get('vec')=='no' for r in ms) else None
+    lz=''.join(k for k in 'ptl' if any(k in (r.get('lz') or '') for r in ms))
+    out['lz']=lz or None
+    out['sa']=next((r['sa'] for r in ms if r.get('sa')),None)
+    out['lv']=True if any(r.get('lv') for r in ms) else None
     ns=[r.get('n') for r in ms if r.get('n')]
     out['n']=max(ns) if ns else None
     return {k:out.get(k) for k in ORDER}
@@ -64,7 +69,7 @@ rows.sort(key=lambda r:(r['p'],r['b']))
 
 src=open(INDEX,encoding='utf-8').read()
 m=re.search(r'const DATA = (\[.*?\]);\n',src,re.S)
-src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k in('sv','n','ag') and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
+src=src[:m.start(1)]+json.dumps([{k:v for k,v in r.items() if not(k in('sv','n','ag','vec','lz','sa','lv') and v is None)} for r in rows],ensure_ascii=False,separators=(',',':'))+src[m.end(1):]
 
 # Avisos dados de baja: solo se muestran en la pagina si estaban guardados con la estrella.
 _bj=json.load(open(os.path.join(ROOT,'data','dadas_de_baja.json'),encoding='utf-8'))
@@ -72,7 +77,7 @@ _live={u for r in flat for u in [r['u']]}
 bajas=[]
 for r in _bj:
     if r['u'] in _live: continue
-    o={k:r.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm']}
+    o={k:r.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm','vec','lz','sa','lv']}
     o['l']={r['f']:[r['u']]}
     bajas.append(o)
 _bjs='const BAJAS = '+json.dumps(bajas,ensure_ascii=False,separators=(',',':'))+';'

@@ -73,10 +73,15 @@ def procesar(portal,raw,us):
             mot=C.filtro_grande(x,texto)
             if mot: c[mot.split(' (')[0]]+=1;continue
         x['ag']=C.ambiente_grande(texto,x['t'],x['m'],x['a'])
+        x['sa'],x['lv']=C.espacios(texto,x['t'],x['m'])
         pl,ev=C.planta(texto,'Casa' if x['t'] in C.GRANDES else x['t'])
         ta=C.titulo_alto(x['t'],x['u'],x.get('title'))  # solo aplica a PH
         if ta and pl!='alto': pl,ev='alto','título/URL: '+ta
         x['pl'],x['pl_ev'],x['ex']=pl,ev,C.extras(texto)
+        vec,vev,luz=C.ambiente(texto,x['t']);x['vec'],x['lz']=vec,C.luz_codigo(luz)
+        if vec=='si' or x['lz']=='x':
+            x['motivo']='descripción: unidades arriba/abajo ('+vev+')' if vec=='si' else 'descripción: sin luz natural'
+            baja.append(x);continue
         if pl=='alto':
             x['motivo']='descripción: acceso por escalera / planta alta ('+ev+')'
             baja.append(x);continue
@@ -88,7 +93,7 @@ def finalizar(x,hoy):
     C.flags(x)
     if x['t'] in C.GRANDES: x['rc']=False
     x['br']=bool(x['br'] or x.get('ag'))
-    return {k:x.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm','pl','pl_ev','ex','ag']}
+    return {k:x.get(k) for k in ['p','t','b','a','m','d','f','u','st','sdist','sname','rc','br','dm','pl','pl_ev','ex','ag','vec','lz','sa','lv']}
 if __name__=='__main__':
     D=sys.argv[1];hoy=datetime.date.today().isoformat()
     reg,baja,us=C.cargar();us={C.key(u) for u in us};nuevos=[];archivo=[]
