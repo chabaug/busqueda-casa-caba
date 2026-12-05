@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import common as C
+import barrios
 UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36"}
 def get(u):
     for i in range(3):
@@ -66,6 +67,8 @@ def procesar(portal,raw,us):
     ok,baja=[],[]
     for x,d in zip(cands,descs):
         if x.get('_dead'): c['publicacion finalizada']+=1;continue
+        x['b']=barrios.resolver(dict(x,f=portal)) or 'Sin identificar'  # solo barrios, nunca calles
+        if C.excluido(x['b']): c['barrio excluido']+=1;continue
         texto=' '.join(filter(None,[x.get('title'),x.get('info'),d]))
         if x['t'] in C.GRANDES:
             if not x['m']: x['m']=C.m2_texto(texto)
