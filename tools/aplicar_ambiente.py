@@ -10,6 +10,7 @@ D=sys.argv[1];hoy=datetime.date.today().isoformat()
 def leer(n):
     p=os.path.join(D,n);return json.load(open(p,encoding='utf-8')) if os.path.exists(p) else {}
 textos,nav,salas=leer('ambiente.json'),leer('navegador.json'),leer('navegador_salas.json')
+nav_ph=leer('navegador_ph.json')
 reg,baja,_=C.cargar();motivo={};ejemplos=[]
 for i,r in enumerate(reg):
     u=r['u'];titulo=u.rsplit('/',1)[-1].replace('-',' ').replace('_',' ')
@@ -22,6 +23,7 @@ for i,r in enumerate(reg):
             ex=set(r.get('ex') or [])
             lz=''.join(k for k,ok in (('p','p' in lz or ex&{'patio','jardin'}),('t','t' in lz or 'terraza' in ex),('l','l' in lz or 'luminoso' in ex)) if ok)
     r['vec'],r['lz']=vec,lz
+    if r['t']=='Casa' and (nav_ph.get(u) or C.casa_es_ph(textos.get(u,''))): r['t'],r['rc']='PH',True
     if u in salas: sa,lv=salas[u]
     else: sa,lv=C.espacios(titulo+'. '+(r.get('ag') or '')+'. '+textos.get(u,''),r['t'],r['m'])
     if not sa and r['t'] in('Galpón','Local'): sa=C.espacios('',r['t'],r['m'])[0]

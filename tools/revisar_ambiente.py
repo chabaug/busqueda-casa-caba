@@ -6,7 +6,7 @@ import json,os,re,sys,html
 from concurrent.futures import ThreadPoolExecutor
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import common as C
-from actualizar import detalle_ml,get
+from actualizar import detalle_ml,get,desc_ld
 def limpio(s): return re.sub(r'\s+',' ',html.unescape(re.sub(r'<[^>]+>',' ',s))).strip()
 def texto(r):
     try:
@@ -16,7 +16,9 @@ def texto(r):
         m=re.search(r'class="section-description[^"]*"[^>]*>(.{0,8000}?)</section>',s,re.S)
         if m: return limpio(m.group(1))
         m=re.search(r'(?:name="description"|property="og:description")\s+content="([^"]*)',s)
-        return limpio(m.group(1)) if m else ''
+        corto=limpio(m.group(1)) if m else ''
+        largo=limpio(desc_ld(s))
+        return largo if len(largo)>len(corto) else corto
     except Exception: return None
 if __name__=='__main__':
     out=os.path.join(sys.argv[1],'ambiente.json')

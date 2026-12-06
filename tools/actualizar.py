@@ -39,8 +39,15 @@ def detalle_mig(x):
     if m: x['m']=int(float(m.group(1).replace(',','.')))
     la=re.search(r'(-34\.\d{4,})',s);lo=re.search(r'(-58\.\d{4,})',s)
     if la and lo: x['lat'],x['lon']=float(la.group(1)),float(lo.group(1))
-    return x.get('info','')
-def detalle_mu(x): return x.get('info','')
+    return ' '.join([x.get('info') or '',desc_ld(s)])
+def desc_ld(s):
+    """Descripcion completa desde el JSON-LD de la pagina (el meta description viene cortado)."""
+    ds=[]
+    for m in re.finditer(r'"description"\s*:\s*("(?:[^"\\]|\\.)*")',s):
+        try: ds.append(json.loads(m.group(1)))
+        except ValueError: pass
+    return html.unescape(re.sub(r'<[^>]+>',' ',max(ds,key=len))) if ds else ''
+def detalle_mu(x): return ' '.join([x.get('info') or '',desc_ld(get(x['u']))])
 DET={'Mudafy':detalle_mu,'Migliorisi':detalle_mig,'Remax':detalle_remax,'MercadoLibre':detalle_ml,'ArgenProp':detalle_ap}
 def candidatos(raw,us,pmin=120000,pmax=230000):
     c=collections.Counter();out=[];vistos=set()
@@ -76,6 +83,7 @@ def procesar(portal,raw,us):
             mot=C.filtro_grande(x,texto)
             if mot: c[mot.split(' (')[0]]+=1;continue
         x['ag']=C.ambiente_grande(texto,x['t'],x['m'],x['a'])
+        if x['t']=='Casa' and C.casa_es_ph(texto): x['t'],x['rc']='PH',True
         x['sa'],x['lv']=C.espacios(texto,x['t'],x['m'])
         pl,ev=C.planta(texto,'Casa' if x['t'] in C.GRANDES else x['t'])
         ta=C.titulo_alto(x['t'],x['u'],x.get('title'))  # solo aplica a PH

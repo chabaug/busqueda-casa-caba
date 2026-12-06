@@ -165,6 +165,18 @@ SIN_LUZ=r'\bsin\s+(?:ventanas?|luz\s+natural|ventilacion\s+(?:ni|e)\s+iluminacio
 LUZ={'patio':r'(?<!sin )\b(?:patios?|jardin)\b(?!\s+de\s+(?:comidas|infantes))','terraza':r'(?<!sin )\b(?:terrazas?|azotea)\b',
  'luminoso':r'\bluminos|\bluz\s+natural\b|\bmucha\s+luz\b'}
 # En Casa/PH 'consorcio' solo no prueba que haya alguien arriba (puede ser un PH de pasillo): solo cuenta en espacios grandes
+_PA=r'(?:pa\b|p\.a\b|planta\s+alta)'
+VEC_SI+=[r'\b(?:una?|la)\s+(?:\w+\s+){0,2}en\s+(?:pb\b|p\.b\.|planta\s+baja)\s*(?:y|,|;)\s*(?:la\s+)?otr[ao]\s+(?:\w+\s+){0,2}en\s+(?:la\s+)?'+_PA,
+ r'\b(?:2|3|4|dos|tres|cuatro)\s+(?:unidades|viviendas|casas|ph|departamentos|deptos)\b[^.]{0,50}?\b(?:otr[ao]\s+(?:\w+\s+){0,2}en\s+(?:la\s+)?'+_PA+r'|arriba\b)',
+ r'\b(?:otr[ao]|segund[ao])\s+(?:casa|ph|departamento|depto|dpto|unidad|vivienda)\s+(?:\w+\s+){0,2}(?:en|de)\s+(?:la\s+)?'+_PA,
+ r'\b(?:ph|departamento|depto|dpto|unidad|vivienda|casa)\s+(?:independiente\s+)?en\s+(?:la\s+)?(?:pa\b|p\.a\b)',
+ r'\b(?:ph|departamento|depto|dpto|unidad|vivienda|casa)\s+de\s+arriba\b',
+ r'\b(?:ph|unidades|viviendas|casas|departamentos|deptos)\b[^.()]{0,20}?\buno\s+en\s+(?:pb\b|planta\s+baja)\s*(?:y|,)?\s*(?:el\s+)?otro\s+(?:en\s+|el\s+)(?:la\s+)?'+_PA,
+ r'\b'+_PA+r'\s*:?[^.]{0,60}?\botra\s+unidad\b',
+ r'\b(?:\d|dos|tres)\s+abajo\s+y\s+(?:\d|dos|tres)\s+arriba\b']
+# "casa" que en la descripcion se presenta como PH: no se da por hecho que no tenga vecinos
+CASA_ES_PH=r'(?<!no es )(?<!no es un )(?<!sin ser )\b(?:hermoso|excelente|lindo|amplio|impecable|calido|este|venta\s+de|vendo|tipo)\s+(?:\w+\s+)?ph\b'
+def casa_es_ph(texto): return bool(re.search(CASA_ES_PH,re.sub(r'\s+',' ',nz(texto))))
 _VSI_CASA=[re.compile(x) for x in VEC_SI if 'consorcio' not in x]
 _VSI=[re.compile(x) for x in VEC_SI];_VNO=[re.compile(x) for x in VEC_NO]
 def luz_codigo(luz):
@@ -186,8 +198,8 @@ def ambiente(texto,tipo):
 # Sala: una habitacion de 20 m2 o mas ademas del living (o que el aviso hable de sala de ensayo).
 SALA_MIN=20
 _CUARTO=r'(living|comedor|estar|ambiente|espacio|salon|dormitorio|habitacion|cuarto|quincho|taller|sotano|playroom|escritorio|estudio|deposito)'
-ROOM_DIM=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie))[a-z]+){0,3}?\s*[:(\-]?\s*(?:de\s+)?(\d{1,2}(?:[.,]\d+)?)\s*(?:m(?:ts)?\.?)?\s*x\s*(\d{1,2}(?:[.,]\d+)?)'
-ROOM_M2=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie))[a-z]+){0,3}?\s*(?:de|:|\()\s*(\d{2,3})(?:[.,]\d+)?\s*(?:m2|m²|mts2|mts\b|metros\s+cuadrados)'
+ROOM_DIM=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie)\b)[a-z]+){0,3}?\s*[:(\-]?\s*(?:de\s+)?(\d{1,2}(?:[.,]\d+)?)\s*(?:m(?:ts)?\.?)?\s*x\s*(\d{1,2}(?:[.,]\d+)?)'
+ROOM_M2=r'\b'+_CUARTO+r'(?:\s+(?!(?:lote|terreno|propio|patio|terraza|jardin|fondo|casa|ph|propiedad|superficie)\b)[a-z]+){0,3}?\s*(?:de|:|\()\s*(\d{2,3})(?:[.,]\d+)?\s*(?:m2|m²|mts2|mts\b|metros\s+cuadrados)'
 NO_CUARTO=r'aire\s+libre|descubiert|terraza|patio|lote'
 SALA_RE=r'\bsala\s+de\s+(?:ensayo|grabacion|musica)\b'
 LIVING_RE=r'\b(?:amplio|gran|enorme|espacioso)\s+(?:y\s+\w+\s+)?(?:living|estar|comedor)|\b(?:living|estar)(?:[\s\-/,]+(?:y\s+)?(?:comedor|cocina)){1,2}\s+(?:\w+\s+)?integrad|\bcocina\s+integrada\s+al?\s+(?:living|comedor|estar)|\bliving[\s\-/]*comedor\s+(?:muy\s+)?(?:amplio|grande|espacioso)'
