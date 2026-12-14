@@ -16,7 +16,8 @@ reg,baja,_=C.cargar()
 nuevos,archivo=pickle.load(open(os.path.join(D,'resultado.pkl'),'rb'))
 live={}
 for f,fn in [('Remax','remax'),('ArgenProp','argenprop'),('MercadoLibre','ml'),('Migliorisi','migliorisi')]:
-    live[f]={C.key(x['u']):x for x in pickle.load(open(os.path.join(D,fn+'.pkl'),'rb'))}
+    p=os.path.join(D,fn+'.pkl')
+    if os.path.exists(p): live[f]={C.key(x['u']):x for x in pickle.load(open(p,'rb'))}  # sin datos: no se da de baja nada de ese portal
 def verificar(r):
     """True = sigue publicado (y devuelve precio actual), False = dado de baja, None = no se pudo saber."""
     try:
@@ -31,7 +32,7 @@ def verificar(r):
     except Exception as e:
         if 'HTTP Error 404' in str(e) or 'HTTP Error 410' in str(e): return False,None
         return None,None
-ausentes=[r for r in reg if r['f'] in('ArgenProp','MercadoLibre','Remax') and C.key(r['u']) not in live[r['f']]]
+ausentes=[r for r in reg if r['f'] in live and r['f']!='Migliorisi' and C.key(r['u']) not in live[r['f']]]
 con_check=[r for r in ausentes if r['f']!='ArgenProp']
 with ThreadPoolExecutor(4) as ex: res=list(ex.map(verificar,con_check))
 estado={C.key(r['u']):v for r,v in zip(con_check,res)}

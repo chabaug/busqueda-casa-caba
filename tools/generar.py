@@ -41,8 +41,9 @@ def merge(members):
     out['lz']=lz or None
     out['sa']=next((r['sa'] for r in ms if r.get('sa')),None)
     out['lv']=True if any(r.get('lv') for r in ms) else None
-    ns=[r.get('n') for r in ms if r.get('n')]
-    out['n']=max(ns) if ns else None
+    # nuevo solo si ninguna de sus publicaciones ya la teniamos: un re-aviso no cuenta
+    ns=[r.get('n') for r in ms]
+    out['n']=min(ns) if all(ns) else None
     return {k:out.get(k) for k in ORDER}
 
 groups=group(flat,True)
